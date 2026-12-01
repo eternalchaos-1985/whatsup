@@ -9,23 +9,18 @@ const NASA_FIRMS_MAP_KEY = process.env.NASA_FIRMS_MAP_KEY;
 
 // Philippine news RSS feeds specifically for fire incident coverage
 const FIRE_RSS_FEEDS = [
-  { name: 'GMA News', url: 'https://data.gmanetwork.com/gno/rss/news/feed.xml' },
+  // Google News aggregates from ALL Philippine news outlets — best single source
+  { name: 'Google News', url: 'https://news.google.com/rss/search?q=fire+OR+sunog+Philippines&hl=en-PH&gl=PH&ceid=PH:en' },
+  { name: 'Google News Filipino', url: 'https://news.google.com/rss/search?q=sunog+OR+nasunog+OR+nagliyab&hl=tl-PH&gl=PH&ceid=PH:tl' },
+  // Direct feeds from major outlets (fallback / supplementary)
+  { name: 'GMA Metro', url: 'https://data.gmanetwork.com/gno/rss/news/metro/feed.xml' },
   { name: 'GMA Regions', url: 'https://data.gmanetwork.com/gno/rss/news/regions/feed.xml' },
-  { name: 'Inquirer', url: 'https://newsinfo.inquirer.net/feed' },
+  { name: 'GMA News', url: 'https://data.gmanetwork.com/gno/rss/news/feed.xml' },
+  { name: 'Inquirer', url: 'https://newsinfo.inquirer.net/category/nation/feed' },
   { name: 'Rappler', url: 'https://www.rappler.com/feed/' },
-  { name: 'Rappler Nation', url: 'https://www.rappler.com/nation/feed/' },
-  { name: 'PhilStar', url: 'https://www.philstar.com/rss/nation' },
-  { name: 'PhilStar Metro', url: 'https://www.philstar.com/rss/metro' },
-  { name: 'Manila Bulletin', url: 'https://mb.com.ph/feed' },
-  { name: 'PNA', url: 'https://www.pna.gov.ph/rss.xml' },
-  { name: 'SunStar', url: 'https://www.sunstar.com.ph/feeds' },
-  { name: 'SunStar Cebu', url: 'https://www.sunstar.com.ph/cebu/feeds' },
-  { name: 'SunStar Davao', url: 'https://www.sunstar.com.ph/davao/feeds' },
-  { name: 'MindaNews', url: 'https://www.mindanews.com/feed/' },
-  { name: 'Daily Tribune', url: 'https://tribune.net.ph/feed/' },
   { name: 'ABS-CBN News', url: 'https://news.abs-cbn.com/feed' },
-  { name: 'CNN Philippines', url: 'https://www.cnnphilippines.com/feed' },
-  { name: 'DZBB', url: 'https://www.gmanetwork.com/news/rss/dzbb/feed.xml' },
+  { name: 'MindaNews', url: 'https://www.mindanews.com/feed/' },
+  { name: 'Tempo', url: 'https://www.tempo.com.ph/feed/' },
 ];
 
 // Keywords to identify fire-related articles (English + Filipino)

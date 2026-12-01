@@ -10,6 +10,7 @@ const notificationRoutes = require('./routes/notifications');
 const fireRoutes = require('./routes/fire');
 const utilityRoutes = require('./routes/utilities');
 const lguRoutes = require('./routes/lgu');
+const energyRoutes = require('./routes/energy');
 const updateChecker = require('./services/updateCheckerService');
 
 const app = express();
@@ -20,7 +21,15 @@ app.use(helmet());
 app.use(cors({
   origin: process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',')
-    : ['http://localhost:4200', 'https://whatsup-civic.web.app', 'https://whatsup-civic.firebaseapp.com'],
+    : [
+        'http://localhost:4200',
+        'http://localhost:4201',
+        'http://127.0.0.1:4200',
+        'http://127.0.0.1:4201',
+        'https://whatsup-civic.web.app',
+        'https://whatsup-civic.firebaseapp.com',
+      ],
+  credentials: true,
 }));
 app.use(express.json());
 
@@ -37,6 +46,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/fire', fireRoutes);
 app.use('/api/utilities', utilityRoutes);
 app.use('/api/lgu', lguRoutes);
+app.use('/api/energy', energyRoutes);
 
 // Global error handler
 app.use((err, _req, res, _next) => {

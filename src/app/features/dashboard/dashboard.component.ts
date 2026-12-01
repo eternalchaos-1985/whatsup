@@ -142,6 +142,11 @@ import { NearbyHazardsResponse } from '../../core/models/hazard.model';
               </span>
             }
           </a>
+          <a routerLink="/energy"
+             class="bg-emerald-50 rounded-xl shadow p-4 text-center hover:shadow-md transition-shadow border-2 border-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <span class="text-2xl">⚡</span>
+            <p class="text-sm font-medium mt-1 text-emerald-700">Energy Agent</p>
+          </a>
         </div>
       </div>
 

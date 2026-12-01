@@ -47,6 +47,11 @@ export const routes: Routes = [
       import('./features/notifications/notifications.component').then(m => m.NotificationsComponent),
   },
   {
+    path: 'energy',
+    loadComponent: () =>
+      import('./features/energy/energy.component').then(m => m.EnergyAgentComponent),
+  },
+  {
     path: 'settings',
     loadComponent: () =>
       import('./features/settings/settings.component').then(m => m.SettingsComponent),

@@ -4,7 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { LGUService, SearchLocation, DilgBarangay } from '../../core/services/lgu.service';
 import { LocationService } from '../../core/services/location.service';
-import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '../../core/models/hazard.model';
+import { HazardService } from '../../core/services/hazard.service';
+import { UtilityService } from '../../core/services/utility.service';
+import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact, HazardAlert, ScheduledInterruption } from '../../core/models/hazard.model';
+
+interface ParsedPhone {
+  display: string;
+  dial: string;
+  isMobile: boolean;
+}
 
 @Component({
   selector: 'app-officials',
@@ -191,6 +199,53 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
             </div>
           </div>
 
+          <!-- Active LGU Alerts & Outages Banner -->
+          @if (activeLguAlerts().length > 0 || activeLguOutages().length > 0) {
+            <div class="bg-amber-50 rounded-xl p-4 border border-amber-200 shadow-sm space-y-3">
+              <h3 class="font-semibold text-amber-800 text-sm flex items-center gap-1.5">
+                ⚠️ Active Warnings & Outages in this LGU
+              </h3>
+              
+              <div class="flex flex-col gap-2">
+                <!-- Hazard Alerts -->
+                @for (alert of activeLguAlerts(); track alert.id) {
+                  <div class="flex items-start gap-2.5 text-xs text-gray-700 bg-white/70 backdrop-blur-sm p-3 rounded-lg border border-amber-200 shadow-sm">
+                    <span class="text-base shrink-0">{{ alert.type === 'typhoon' ? '🌀' : alert.type === 'flood' ? '🌊' : alert.type === 'earthquake' ? '🔴' : alert.type === 'fire' ? '🔥' : '⚠️' }}</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="font-bold text-gray-900 flex items-center gap-2 flex-wrap">
+                        {{ alert.title }}
+                        <span class="text-[9px] px-1.5 py-0.5 rounded-full text-white font-medium capitalize shrink-0"
+                              [style.background]="severityColor(alert.severity)">
+                          {{ alert.severity }}
+                        </span>
+                      </div>
+                      <p class="text-gray-600 mt-1 leading-relaxed">{{ alert.description }}</p>
+                      <span class="text-[10px] text-gray-400 block mt-1.5">{{ alert.source }} · {{ alert.timestamp | date:'short' }}</span>
+                    </div>
+                  </div>
+                }
+
+                <!-- Outages -->
+                @for (outage of activeLguOutages(); track outage.id) {
+                  <div class="flex items-start gap-2.5 text-xs text-gray-700 bg-white/70 backdrop-blur-sm p-3 rounded-lg border border-amber-200 shadow-sm">
+                    <span class="text-base shrink-0">{{ outage.utilityType === 'water' ? '💧' : '⚡' }}</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="font-bold text-gray-900">
+                        {{ outage.provider }} Outage — {{ outage.area }}
+                      </div>
+                      <p class="text-gray-600 mt-1 leading-relaxed">{{ outage.reason }}</p>
+                      @if (outage.schedule) {
+                        <p class="text-gray-500 mt-1 font-medium">🕐 {{ outage.schedule }}</p>
+                      } @else if (outage.startDate) {
+                        <p class="text-gray-500 mt-1 font-medium">🕐 {{ outage.startDate | date:'short' }} – {{ outage.endDate | date:'short' }}</p>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
           <!-- Tabs -->
           <div class="flex gap-2 flex-wrap" role="tablist">
             @for (tab of tabs; track tab.id) {
@@ -220,19 +275,34 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                         <p class="text-xs text-indigo-600 font-medium">{{ official.position }}</p>
                         <p class="text-xs text-gray-400">{{ official.area }}</p>
                         @if (official.phone) {
-                          <a [href]="'tel:' + official.phone"
-                             class="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline mt-1 focus:outline-none focus:ring-1 focus:ring-blue-500 rounded">
-                            📞 {{ official.phone }}
-                          </a>
+                          <div class="flex flex-wrap gap-1.5 mt-2">
+                            @for (num of parsePhoneNumbers(official.phone); track num.dial) {
+                              <div class="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs shadow-sm">
+                                <span class="font-medium text-gray-700 truncate max-w-[110px]" [title]="num.display">{{ num.display }}</span>
+                                <a [href]="num.dial"
+                                   class="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold focus:outline-none rounded px-1"
+                                   title="Call number">
+                                  📞 Call
+                                </a>
+                                @if (num.isMobile) {
+                                  <a [href]="getSmsHref(num.dial)"
+                                     class="text-green-600 hover:text-green-800 hover:underline font-semibold border-l border-gray-300 pl-1.5 focus:outline-none rounded"
+                                     title="Send SMS text message">
+                                    💬 SMS
+                                  </a>
+                                }
+                              </div>
+                            }
+                          </div>
                         }
-                        <div class="flex gap-2 mt-1">
+                        <div class="flex gap-2 mt-2">
                           @if (official.facebookUrl) {
                             <a [href]="official.facebookUrl" target="_blank" rel="noopener noreferrer"
-                               class="text-xs text-blue-500 hover:underline">Facebook</a>
+                               class="text-xs text-indigo-500 hover:underline">Facebook</a>
                           }
                           @if (official.websiteUrl) {
                             <a [href]="official.websiteUrl" target="_blank" rel="noopener noreferrer"
-                               class="text-xs text-blue-500 hover:underline">Website</a>
+                               class="text-xs text-indigo-500 hover:underline">Website</a>
                           }
                         </div>
                       </div>
@@ -271,19 +341,34 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                           <span class="inline-block text-[10px] bg-purple-50 text-purple-500 px-1.5 py-0.5 rounded mt-1">{{ official.source }}</span>
                         }
                         @if (official.phone) {
-                          <a [href]="'tel:' + official.phone"
-                             class="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline mt-1 focus:outline-none focus:ring-1 focus:ring-blue-500 rounded">
-                            📞 {{ official.phone }}
-                          </a>
+                          <div class="flex flex-wrap gap-1.5 mt-2">
+                            @for (num of parsePhoneNumbers(official.phone); track num.dial) {
+                              <div class="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs shadow-sm">
+                                <span class="font-medium text-gray-700 truncate max-w-[110px]" [title]="num.display">{{ num.display }}</span>
+                                <a [href]="num.dial"
+                                   class="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold focus:outline-none rounded px-1"
+                                   title="Call number">
+                                  📞 Call
+                                </a>
+                                @if (num.isMobile) {
+                                  <a [href]="getSmsHref(num.dial)"
+                                     class="text-green-600 hover:text-green-800 hover:underline font-semibold border-l border-gray-300 pl-1.5 focus:outline-none rounded"
+                                     title="Send SMS text message">
+                                    💬 SMS
+                                  </a>
+                                }
+                              </div>
+                            }
+                          </div>
                         }
-                        <div class="flex gap-2 mt-1">
+                        <div class="flex gap-2 mt-2">
                           @if (official.facebookUrl) {
                             <a [href]="official.facebookUrl" target="_blank" rel="noopener noreferrer"
-                               class="text-xs text-blue-500 hover:underline">Facebook</a>
+                               class="text-xs text-indigo-500 hover:underline">Facebook</a>
                           }
                           @if (official.websiteUrl) {
                             <a [href]="official.websiteUrl" target="_blank" rel="noopener noreferrer"
-                               class="text-xs text-blue-500 hover:underline">Website</a>
+                               class="text-xs text-indigo-500 hover:underline">Website</a>
                           }
                         </div>
                       </div>
@@ -312,7 +397,7 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                     <div class="bg-white rounded-lg shadow p-4 border-l-4"
                          [class]="getFacilityBorderClass(facility.type)">
                       <div class="flex items-start justify-between gap-3">
-                        <div>
+                        <div class="min-w-0 flex-1">
                           <div class="flex items-center gap-2">
                             <span>{{ getFacilityIcon(facility.type) }}</span>
                             <h3 class="font-medium text-gray-800">{{ facility.name }}</h3>
@@ -325,16 +410,31 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                             <p class="text-xs text-gray-400">🏷️ {{ facility.operator }}</p>
                           }
                         </div>
-                        <div class="flex flex-col items-end gap-1 shrink-0">
+                        <div class="flex flex-col items-end gap-1.5 shrink-0">
                           @if (facility.phone) {
-                            <a [href]="'tel:' + facility.phone"
-                               class="inline-flex items-center gap-1 bg-green-50 text-green-700 px-3 py-1 rounded-full text-sm hover:bg-green-100 transition-colors focus:outline-none focus:ring-2 focus:ring-green-500">
-                              📞 Call
-                            </a>
+                            <div class="flex flex-col items-end gap-1.5">
+                              @for (num of parsePhoneNumbers(facility.phone); track num.dial) {
+                                <div class="inline-flex items-center gap-1.5 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1 text-xs shadow-sm">
+                                  <span class="text-green-800 font-medium max-w-[110px] truncate" [title]="num.display">{{ num.display }}</span>
+                                  <a [href]="num.dial"
+                                     class="text-green-700 hover:text-green-950 font-semibold focus:outline-none rounded px-1"
+                                     title="Call facility">
+                                    📞 Call
+                                  </a>
+                                  @if (num.isMobile) {
+                                    <a [href]="getSmsHref(num.dial)"
+                                       class="text-teal-600 hover:text-teal-900 font-semibold border-l border-green-300 pl-1.5 focus:outline-none rounded"
+                                       title="Send SMS">
+                                      💬 SMS
+                                    </a>
+                                  }
+                                </div>
+                              }
+                            </div>
                           }
                           @if (facility.website) {
                             <a [href]="facility.website" target="_blank" rel="noopener noreferrer"
-                               class="text-xs text-blue-500 hover:underline">Visit website</a>
+                               class="text-xs text-indigo-500 hover:underline mt-1">Visit website</a>
                           }
                         </div>
                       </div>
@@ -352,22 +452,64 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
           <!-- Emergency Contacts -->
           @if (activeTab() === 'all' || activeTab() === 'emergency') {
             <section aria-labelledby="emergency-heading">
-              <h2 id="emergency-heading" class="text-lg font-semibold mb-3">🚨 Emergency Contacts</h2>
+              <!-- Curated National Emergency Hotlines Portal -->
+              <div class="bg-red-50 border border-red-200 rounded-2xl p-5 shadow-sm mb-6">
+                <div class="flex items-center gap-2 mb-3">
+                  <span class="text-xl">🚨</span>
+                  <h3 class="font-bold text-red-900 text-sm sm:text-base">National Emergency Hotlines (Philippines)</h3>
+                </div>
+                <p class="text-xs text-red-700 mb-4">Click call buttons below to instantly connect. For voice outages, try local SMS numbers if available.</p>
+                
+                <div class="grid sm:grid-cols-2 gap-3">
+                  @for (hotline of nationalHotlines; track hotline.name) {
+                    <div class="bg-white/80 backdrop-blur-sm rounded-xl p-3 border border-red-100 flex items-center justify-between gap-3 hover:border-red-300 transition-colors shadow-sm">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                          <span class="text-base">{{ hotline.icon }}</span>
+                          <h4 class="font-bold text-gray-800 text-xs sm:text-sm truncate">{{ hotline.name }}</h4>
+                        </div>
+                        <p class="text-[10px] text-gray-500 truncate mt-0.5">{{ hotline.desc }}</p>
+                      </div>
+                      <a [href]="'tel:' + hotline.phone.replace(/-/g, '')"
+                         class="bg-red-600 text-white font-semibold text-xs px-3 py-1.5 rounded-lg shadow hover:bg-red-700 transition-colors shrink-0 focus:outline-none focus:ring-2 focus:ring-red-500">
+                        📞 {{ hotline.phone }}
+                      </a>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <h2 id="emergency-heading" class="text-lg font-semibold mb-3">🚨 Local Emergency Contacts</h2>
               @if (data()!.emergencyContacts.length > 0) {
                 <div class="space-y-2">
                   @for (contact of data()!.emergencyContacts; track contact.id) {
                     <div class="bg-white rounded-lg shadow p-4 flex items-center justify-between gap-3 border-l-4 border-red-500">
-                      <div>
+                      <div class="min-w-0">
                         <div class="flex items-center gap-2">
                           <span>{{ getEmergencyIcon(contact.type) }}</span>
-                          <h3 class="font-medium text-gray-800 text-sm">{{ contact.name }}</h3>
+                          <h3 class="font-medium text-gray-800 text-sm truncate">{{ contact.name }}</h3>
                         </div>
                         <p class="text-xs text-gray-400 mt-0.5">{{ contact.area }}</p>
                       </div>
-                      <a [href]="'tel:' + contact.phone"
-                         class="inline-flex items-center gap-1.5 bg-red-50 text-red-700 px-4 py-2 rounded-full text-sm font-medium hover:bg-red-100 transition-colors shrink-0 focus:outline-none focus:ring-2 focus:ring-red-500">
-                        📞 {{ contact.phone }}
-                      </a>
+                      <div class="flex flex-col items-end gap-1.5 shrink-0">
+                        @for (num of parsePhoneNumbers(contact.phone); track num.dial) {
+                          <div class="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 text-xs shadow-sm">
+                            <span class="text-red-800 font-medium max-w-[100px] truncate" [title]="num.display">{{ num.display }}</span>
+                            <a [href]="num.dial"
+                               class="text-red-700 hover:text-red-950 font-semibold focus:outline-none rounded px-1"
+                               title="Call contact">
+                              📞 Call
+                            </a>
+                            @if (num.isMobile) {
+                              <a [href]="getSmsHref(num.dial)"
+                                 class="text-orange-600 hover:text-orange-950 font-semibold border-l border-red-300 pl-1.5 focus:outline-none rounded"
+                                 title="Send SMS">
+                                💬 SMS
+                              </a>
+                            }
+                          </div>
+                        }
+                      </div>
                     </div>
                   }
                 </div>
@@ -395,10 +537,23 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                         <p class="text-xs text-indigo-600 font-medium">{{ official.position }}</p>
                         <p class="text-xs text-gray-400">{{ official.area }}</p>
                         @if (official.phone) {
-                          <a [href]="'tel:' + official.phone"
-                             class="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline mt-1">
-                            📞 {{ official.phone }}
-                          </a>
+                          <div class="flex flex-wrap gap-1.5 mt-2">
+                            @for (num of parsePhoneNumbers(official.phone); track num.dial) {
+                              <div class="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs shadow-sm">
+                                <span class="font-medium text-gray-700 truncate max-w-[110px]" [title]="num.display">{{ num.display }}</span>
+                                <a [href]="num.dial"
+                                   class="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold focus:outline-none px-1 rounded">
+                                  📞 Call
+                                </a>
+                                @if (num.isMobile) {
+                                  <a [href]="getSmsHref(num.dial)"
+                                     class="text-green-600 hover:text-green-800 hover:underline font-semibold border-l border-gray-300 pl-1.5 focus:outline-none rounded">
+                                    💬 SMS
+                                  </a>
+                                }
+                              </div>
+                            }
+                          </div>
                         }
                       </div>
                       <button (click)="toggleBookmark(official.id)"
@@ -431,8 +586,23 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
                     <p class="font-medium text-gray-800 truncate">{{ official.name }}</p>
                     <p class="text-xs text-indigo-600">{{ official.position }} · {{ official.area }}</p>
                     @if (official.phone) {
-                      <a [href]="'tel:' + official.phone"
-                         class="text-sm text-blue-600 hover:underline">📞 {{ official.phone }}</a>
+                      <div class="flex flex-wrap gap-1.5 mt-2">
+                        @for (num of parsePhoneNumbers(official.phone); track num.dial) {
+                          <div class="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs shadow-sm">
+                            <span class="font-medium text-gray-700 truncate max-w-[110px]" [title]="num.display">{{ num.display }}</span>
+                            <a [href]="num.dial"
+                               class="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold focus:outline-none px-1 rounded">
+                              📞 Call
+                            </a>
+                            @if (num.isMobile) {
+                              <a [href]="getSmsHref(num.dial)"
+                                 class="text-green-600 hover:text-green-800 hover:underline font-semibold border-l border-gray-300 pl-1.5 focus:outline-none rounded">
+                                💬 SMS
+                              </a>
+                            }
+                          </div>
+                        }
+                      </div>
                     }
                   </div>
                 </div>
@@ -461,6 +631,8 @@ import { LGUByLocationResponse, LGUOfficial, Facility, EmergencyContact } from '
 export class OfficialsComponent implements OnInit {
   readonly locationService = inject(LocationService);
   private readonly lguService = inject(LGUService);
+  private readonly hazardService = inject(HazardService);
+  private readonly utilityService = inject(UtilityService);
 
   readonly data = signal<LGUByLocationResponse | null>(null);
   readonly locationResults = signal<SearchLocation[]>([]);
@@ -472,6 +644,10 @@ export class OfficialsComponent implements OnInit {
   readonly barangayList = signal<DilgBarangay[]>([]);
   readonly selectedLocation = signal<SearchLocation | null>(null);
   readonly barangayFilter = signal('');
+
+  readonly activeLguAlerts = signal<HazardAlert[]>([]);
+  readonly activeLguOutages = signal<ScheduledInterruption[]>([]);
+  readonly isLoadingLguAlerts = signal<boolean>(false);
 
   readonly filteredBarangays = computed(() => {
     const list = this.barangayList();
@@ -499,6 +675,17 @@ export class OfficialsComponent implements OnInit {
     if (!d || ids.size === 0) return [];
     return [...d.barangayOfficials, ...d.cityOfficials].filter(o => ids.has(o.id));
   });
+
+  readonly nationalHotlines = [
+    { name: 'National Emergency Hotline', phone: '911', type: 'emergency', icon: '🚨', desc: 'General police, fire, medical emergency' },
+    { name: 'Philippine Red Cross', phone: '143', type: 'hospital', icon: '🏥', desc: 'Ambulance, blood, disaster relief' },
+    { name: 'Bureau of Fire Protection (BFP)', phone: '02-8426-0219', type: 'fire_station', icon: '🚒', desc: 'Fire incidents and suppression' },
+    { name: 'Philippine National Police (PNP)', phone: '117', type: 'police', icon: '👮', desc: 'Police assistance & crime reporting' },
+    { name: 'NDRRMC (Disaster Risk Council)', phone: '02-8911-1406', type: 'emergency', icon: '🌀', desc: 'Typhoon, earthquake & disaster response' },
+    { name: 'PAGASA (Weather Service)', phone: '02-8284-0800', type: 'emergency', icon: '🌧️', desc: 'Weather advisories & typhoon tracks' },
+    { name: 'PHIVOLCS (Earthquake & Volcano)', phone: '02-8426-1468', type: 'emergency', icon: '🌋', desc: 'Seismic activity & volcanic bulletins' },
+    { name: 'Department of Health (DOH)', phone: '1555', type: 'clinic', icon: '🩺', desc: 'Public health advisories & hotline' }
+  ];
 
   ngOnInit(): void {
     this.loadBookmarks();
@@ -528,6 +715,8 @@ export class OfficialsComponent implements OnInit {
     this.barangayList.set([]);
     this.selectedLocation.set(null);
     this.barangayFilter.set('');
+    this.activeLguAlerts.set([]);
+    this.activeLguOutages.set([]);
     this.lguService.searchLocations(query).subscribe({
       next: (result) => {
         if (result.locations?.length) {
@@ -603,6 +792,7 @@ export class OfficialsComponent implements OnInit {
         this.data.set(area);
         this.activeTab.set('all');
         this.isLoading.set(false);
+        this.fetchLguAlertsAndOutages(loc.lat, loc.lng, city);
       },
       error: () => {
         this.searchFailed.set(barangayName);
@@ -689,8 +879,107 @@ export class OfficialsComponent implements OnInit {
       next: (result) => {
         this.data.set(result);
         this.isLoading.set(false);
+        this.fetchLguAlertsAndOutages(lat, lng, result.area.city || '');
       },
       error: () => this.isLoading.set(false),
     });
+  }
+
+  private fetchLguAlertsAndOutages(lat: number, lng: number, city: string): void {
+    this.isLoadingLguAlerts.set(true);
+    this.activeLguAlerts.set([]);
+    this.activeLguOutages.set([]);
+
+    // Fetch hazards (nearby 30km radius)
+    this.hazardService.getNearby(lat, lng, 30).subscribe({
+      next: (hazards) => {
+        const alerts: HazardAlert[] = [];
+        if (hazards.weather) {
+          if (hazards.weather.typhoons) alerts.push(...hazards.weather.typhoons);
+          if (hazards.weather.floods) alerts.push(...hazards.weather.floods);
+          if (hazards.weather.rainfall) alerts.push(...hazards.weather.rainfall);
+        }
+        if (hazards.seismic) {
+          if (hazards.seismic.volcanic) alerts.push(...hazards.seismic.volcanic);
+          if (hazards.seismic.tsunami) alerts.push(...hazards.seismic.tsunami);
+        }
+        if (hazards.ndrrmc) {
+          alerts.push(...hazards.ndrrmc);
+        }
+        
+        // Deduplicate alerts
+        const seen = new Set<string>();
+        const uniqueAlerts = alerts.filter(a => {
+          const key = a.id || a.title;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        this.activeLguAlerts.set(uniqueAlerts);
+        this.isLoadingLguAlerts.set(false);
+      },
+      error: () => this.isLoadingLguAlerts.set(false)
+    });
+
+    // Fetch utility outages (filtered by city)
+    if (city) {
+      this.utilityService.getAll(city).subscribe({
+        next: (outages) => {
+          const list: ScheduledInterruption[] = [];
+          if (outages.water?.scheduledInterruptions) list.push(...outages.water.scheduledInterruptions);
+          if (outages.electric?.scheduledInterruptions) list.push(...outages.electric.scheduledInterruptions);
+          if (outages.internet?.scheduledInterruptions) list.push(...outages.internet.scheduledInterruptions);
+          this.activeLguOutages.set(list);
+        },
+        error: () => {}
+      });
+    }
+  }
+
+  parsePhoneNumbers(phoneStr: string): ParsedPhone[] {
+    if (!phoneStr) return [];
+    
+    // Split by "/", ",", ";" or "or" to handle multiple numbers in a single string
+    const parts = phoneStr.split(/\s*[\/,;]|\s+or\s+/i);
+    const results: ParsedPhone[] = [];
+
+    for (const part of parts) {
+      const cleanPart = part.trim();
+      if (!cleanPart) continue;
+
+      // Sanitize for dial link: remove non-digits, parentheses, spaces, but keep leading + (for international prefix)
+      let dial = cleanPart.replace(/[^0-9+]/g, '');
+      
+      const extMatch = cleanPart.match(/(?:ext|local)\.?\s*(\d+)/i);
+      if (extMatch) {
+        // Strip extension from the dialing string
+        dial = dial.split(/ext|local/i)[0].replace(/[^0-9+]/g, '');
+      }
+
+      // Handle simple formatting standardizations
+      // If it starts with +639 or 09, it is mobile. If it starts with 9 but not 09, it could be a local number.
+      const isMobile = dial.startsWith('09') || dial.startsWith('639') || dial.startsWith('+639');
+      
+      results.push({
+        display: cleanPart,
+        dial: dial.startsWith('tel:') ? dial : `tel:${dial}`,
+        isMobile
+      });
+    }
+
+    return results;
+  }
+
+  getSmsHref(dialHref: string): string {
+    return dialHref.replace('tel:', 'sms:');
+  }
+
+  severityColor(severity: string): string {
+    switch (severity) {
+      case 'critical': return '#dc2626';
+      case 'high': return '#f97316';
+      case 'moderate': return '#eab308';
+      default: return '#22c55e';
+    }
   }
 }
